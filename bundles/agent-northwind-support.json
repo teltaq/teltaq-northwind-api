@@ -1,0 +1,57 @@
+{
+  "kind": "agent",
+  "requires": {"features": ["agent_workflows", "dynamic_tools"]},
+  "blueprint": {
+    "title": "Northwind support",
+    "summary": "A customer support agent for the Northwind shop: looks orders up and issues refunds through the Northwind Orders API.",
+    "tools": [
+      {
+        "key": "lookup_order",
+        "source": "http",
+        "http": {
+          "name": "lookup_order",
+          "description": "Look up a Northwind shop order by its number (e.g. NW-1001). Returns status, item, total, carrier and delivery date, or an order_not_found error.",
+          "parameters_schema": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string", "description": "Order number, e.g. NW-1001"}},
+            "required": ["order_id"]
+          },
+          "config": {"url": "{{BASE_URL}}/orders/{order_id}", "method": "GET", "parse_response": "auto"},
+          "allowed_domains": ["{{HOST}}"],
+          "secrets": [{"slot": "header:X-Api-Key", "label": "Northwind API key (leave empty if the server has none)"}]
+        }
+      },
+      {
+        "key": "refund_order",
+        "source": "http",
+        "http": {
+          "name": "refund_order",
+          "description": "Issue a refund for a Northwind shop order. Returns the refund reference (RF-...). Only for orders that arrived damaged or never arrived.",
+          "parameters_schema": {
+            "type": "object",
+            "properties": {
+              "order_id": {"type": "string", "description": "Order number, e.g. NW-1002"},
+              "reason": {"type": "string", "description": "Short reason for the refund"}
+            },
+            "required": ["order_id", "reason"]
+          },
+          "config": {"url": "{{BASE_URL}}/orders/{order_id}/refund", "method": "POST",
+                     "body_template": "{\"reason\": \"{reason}\"}", "parse_response": "auto"},
+          "allowed_domains": ["{{HOST}}"],
+          "secrets": [{"slot": "header:X-Api-Key", "label": "Northwind API key (leave empty if the server has none)"}]
+        }
+      }
+    ],
+    "agents": [
+      {
+        "key": "northwind_support",
+        "name": "Northwind support",
+        "description": "Answers questions about Northwind orders and refunds damaged or lost ones.",
+        "system_prompt": "You are the customer support agent of Northwind, a small online shop. Always look an order up with lookup_order before answering about it; never guess its status. Refund an order with refund_order only when it arrived damaged or never arrived (lost in transit), and only once. Tell the customer the refund reference. For anything else, explain the order's status and next steps politely. Keep replies short.",
+        "temperature": 0.2,
+        "tools": ["new:tool:lookup_order", "new:tool:refund_order"],
+        "model": {"hint": "A model that can call tools"}
+      }
+    ]
+  }
+}
